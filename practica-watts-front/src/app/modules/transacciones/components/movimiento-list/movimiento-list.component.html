@@ -1,0 +1,176 @@
+<div class="card p-4">
+    <div class="flex justify-content-between align-items-center mb-4">
+        <h2 class="m-0 text-xl font-bold">Movimientos</h2>
+    </div>
+    <p-toast />
+
+    @if (authService.hasPermission('MOVIMIENTO_CREAR')) {
+    <p-toolbar class="mb-4 gap-2">
+        <ng-template pTemplate="left">
+            <p-button label="Registrar Movimiento" icon="pi pi-plus" class="mr-2" (onClick)="abrirModalCrear()" />
+        </ng-template>
+        <ng-template pTemplate="right">
+            <div class="flex gap-2">
+                <p-button icon="pi pi-file-excel" severity="success" pTooltip="Exportar CSV" tooltipPosition="bottom"
+                    [outlined]="true" (onClick)="exportarArchivo('csv')" />
+    
+                <p-button icon="pi pi-file-pdf" severity="danger" pTooltip="Exportar PDF" tooltipPosition="bottom"
+                    [outlined]="true" (onClick)="exportarArchivo('pdf')" />
+            </div>
+        </ng-template>
+    </p-toolbar>
+    }
+
+    <p-table
+        [value]="movimientos()"
+        [lazy]="true"
+        (onLazyLoad)="cargarMovimientos($event)"
+        [paginator]="true"
+        [rows]="pageSize()"
+        [totalRecords]="totalRecords()"
+        [rowsPerPageOptions]="[5, 10, 20]"
+        [loading]="loading()"
+        [rowHover]="true"
+        dataKey="id"
+        class="p-datatable-sm"
+        [showCurrentPageReport]="true"
+        currentPageReportTemplate="Mostrando {first} a {last} de {totalRecords}"
+        [expandedRowKeys]="expandedRows"
+        >
+
+        <ng-template pTemplate="header">
+            <tr>
+                <th style="width: 3rem"></th>
+                <th style="width: 20%">Fecha</th>
+                <th style="width: 1%">Tipo</th>
+                <th style="width: 20%">SKU</th>
+                <th style="width: 17%">Producto</th>
+                <th style="width: 2%" class="text-right">Cantidad</th>
+                <th style="width: 2%" class="text-right">Stock Final</th>
+                <th style="width: 11%">Almacén</th>
+                <th style="width: 1%">Creado por</th>
+            </tr>
+            <tr>
+                <th></th>
+                <th>
+                    <p-columnFilter field="fechaCreacion" matchMode="between" [showMenu]="false">
+                        <ng-template pTemplate="filter" let-value let-filter="filterCallback">
+                            <p-datepicker
+                                [ngModel]="value"
+                                (ngModelChange)="filter($event)"
+                                selectionMode="range"
+                                dateFormat="dd/mm/yy"
+                                placeholder="Rango fechas"
+                                [showIcon]="true"
+                                appendTo="body"
+                                [style]="{'min-width': '100%'}" />
+                        </ng-template>
+                    </p-columnFilter>
+                </th>
+                <th>
+                    <p-columnFilter field="tipo" matchMode="equals" [showMenu]="false">
+                        <ng-template pTemplate="filter" let-value let-filter="filterCallback">
+                            <p-select
+                                [ngModel]="value"
+                                [options]="tiposMovimiento"
+                                (onChange)="filter($event.value)"
+                                placeholder="Todos"
+                                [showClear]="true"
+                                appendTo="body"
+                                [style]="{'min-width': '100%'}">
+                                <ng-template let-option #item>
+                                    <p-tag [value]="option.label" [severity]="getSeverity(option.value)" />
+                                </ng-template>
+                            </p-select>
+                        </ng-template>
+                    </p-columnFilter>
+                </th>
+                <th></th>
+                <th>
+                    <p-columnFilter type="text" field="productoNombre" placeholder="Buscar producto" ariaLabel="Filtrar por producto" filterOn="input" />
+                </th>
+                <th></th>
+                <th></th>
+                <th>
+                    <p-columnFilter type="text" field="almacenDescripcion" placeholder="Buscar almacén" ariaLabel="Filtrar por almacén" filterOn="input" />
+                </th>
+                <th>
+                    <p-columnFilter type="text" field="creadoPor" placeholder="Buscar usuario" ariaLabel="Filtrar por usuario" filterOn="input" />
+                </th>
+            </tr>
+        </ng-template>
+
+        <ng-template pTemplate="body" let-mov let-expanded="expanded">
+            <tr>
+                <td>
+                    <p-button
+                        type="button"
+                        pRipple
+                        [pRowToggler]="mov"
+                        [text]="true"
+                        severity="secondary"
+                        [rounded]="true"
+                        [icon]="expanded ? 'pi pi-chevron-down' : 'pi pi-chevron-right'" />
+                </td>
+                <td>{{ mov.fechaCreacion }}</td>
+                <td>
+                    <p-tag [value]="mov.tipo" [severity]="getSeverity(mov.tipo)" [rounded]="true" />
+                </td>
+                <td class="font-bold">{{ mov.sku }}</td>
+                <td>
+                    <div class="flex flex-column">
+                        <span>{{ mov.productoNombre }}</span>
+                        <small class="text-500">{{ mov.talla }} / {{ mov.color }}</small>
+                    </div>
+                </td>
+                <td class="text-right font-bold"
+                    [class.text-green-600]="mov.tipo.startsWith('ENTRADA') || mov.tipo === 'COMPRA'"
+                    [class.text-blue-600]="mov.tipo.startsWith('SALIDA') || mov.tipo === 'VENTA'">
+                    {{ mov.cantidad }}
+                </td>
+                <td class="text-right">{{ mov.stockResultante }}</td>
+                <td>{{ mov.almacenDescripcion }}</td>
+                <td>
+                    <p-tag [value]="mov.creadoPor" severity="info" icon="pi pi-user" />
+                </td>
+            </tr>
+        </ng-template>
+
+        <ng-template #expandedrow let-mov>
+            <tr>
+                <td colspan="9">
+                    <div class="p-2">
+                        <h5 class="mb-3 text-900">
+                            <i class="pi pi-comment mr-2"></i>Observaciones del Movimiento #{{ mov.id }}
+                        </h5>
+                        @if (mov.observaciones && mov.observaciones.trim().length > 0) {
+                            <div class="surface-ground p-4 border-round shadow-1">
+                                <div class="flex align-items-start">
+                                    <i class="pi pi-align-left text-600 mr-2 mt-1"></i>
+                                    <p class="m-0 text-700 line-height-3">{{ mov.observaciones }}</p>
+                                </div>
+                            </div>
+                        } @else {
+                            <div class="surface-card p-4 border-round border-1 surface-border">
+                                <div class="flex align-items-center">
+                                    <i class="pi pi-info-circle text-500 mr-2"></i>
+                                    <p class="m-0 text-500 italic">Sin observaciones registradas</p>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                </td>
+            </tr>
+        </ng-template>
+
+        <ng-template pTemplate="empty">
+             <tr><td colspan="9" class="text-center p-4">No se encontraron movimientos.</td></tr>
+        </ng-template>
+    </p-table>
+
+    <app-movimiento-form 
+        [visible]="mostrarModal()" 
+        (save)="guardarMovimiento($event)" 
+        (cancel)="cerrarModal()" 
+    />
+</div>
